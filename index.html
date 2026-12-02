@@ -266,6 +266,7 @@ body{
   </div>
   <div class="tabs">
     <div class="tab on" data-v="daily">每日精选<span class="nb" id="tabDailyNb"></span></div>
+    <div class="tab" data-v="market">全市场<span class="nb" id="tabMarketNb"></span></div>
     <div class="tab" data-v="pool">我的池<span class="nb" id="tabPoolNb"></span></div>
   </div>
 </header>
@@ -284,6 +285,28 @@ body{
   </main>
   <div class="sec-title"><span>被排雷</span><span class="tag" id="mineCount"></span><div class="rule"></div></div>
   <div class="mine-list" id="mineList"></div>
+</div>
+
+<!-- ===== 全市场视图 ===== -->
+<div id="viewMarket" style="display:none">
+  <div class="ctrl">
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input id="mq" type="search" placeholder="搜索全部≥4%股票：名称或代码" autocomplete="off">
+    </div>
+  </div>
+  <div class="chips" id="mchips"></div>
+  <div class="sortrow">
+    <span>排序</span>
+    <select id="msort">
+      <option value="div">股息率 从高到低</option>
+      <option value="divAsc">股息率 从低到高</option>
+      <option value="np">净利润同比 从高到低</option>
+      <option value="payout">股利支付率 从低到高</option>
+    </select>
+    <span class="count" id="mcount"></span>
+  </div>
+  <main class="list" id="marketList"></main>
 </div>
 
 <!-- ===== 我的池视图 ===== -->
@@ -343,10 +366,13 @@ const S = {
   daily: null,         // daily.json（每日精选）
   quotes: {},          // 实时行情
   quoteTime: null,     // 行情时间戳（来自接口）
-  view: 'daily',       // 当前视图：daily | pool
+  view: 'daily',       // 当前视图：daily | market | pool
   filter: '全部',
   sort: 'div',
   q: '',
+  mFilter: '全部',     // 全市场页签
+  mSort: 'div',
+  mq: '',
   open: new Set(),
   live: false,
   err: null,
@@ -389,32 +415,40 @@ function computed() {
 }
 
 /* ===================== 实时行情 ===================== */
-async function fetchQuotes(codes) {
-  const url = 'https://qt.gtimg.cn/q=' + codes.join(',') + '&_=' + Date.now();
+async function fetchQuoteBatch(batch) {
+  const url = 'https://qt.gtimg.cn/q=' + batch.join(',') + '&_=' + Date.now();
   const ctl = new AbortController();
   const to = setTimeout(() => ctl.abort(), 8000);
-  let txt;
   try {
     const res = await fetch(url, { cache: 'no-store', signal: ctl.signal });
     const buf = await res.arrayBuffer();
-    try { txt = new TextDecoder('gbk').decode(buf); }
-    catch (e) { txt = new TextDecoder('utf-8').decode(buf); }
+    try { return new TextDecoder('gbk').decode(buf); }
+    catch (e) { return new TextDecoder('utf-8').decode(buf); }
   } finally { clearTimeout(to); }
+}
+
+async function fetchQuotes(codes) {
+  // 分批并行，避免单次 URL 过长（全市场 381 只）
+  const batches = [];
+  for (let i = 0; i < codes.length; i += 80) batches.push(codes.slice(i, i + 80));
+  const texts = await Promise.all(batches.map(b => fetchQuoteBatch(b)));
 
   const map = {};
   let qtime = null;
-  for (const line of txt.split(';')) {
-    const m = line.match(/v_([a-z]{2}\d{6})="([^"]*)"/);
-    if (!m) continue;
-    const f = m[2].split('~');
-    if (f.length < 48) continue;
-    const t = f[30] || '';
-    map[m[1]] = {
-      price: +f[3], prevClose: +f[4], chg: +f[31], chgPct: +f[32],
-      high: +f[33], low: +f[34], turnover: +f[38], pe: +f[39], pb: +f[46],
-      time: t, amount: +f[37]
-    };
-    if (t.length === 14 && (!qtime || t > qtime)) qtime = t;
+  for (const txt of texts) {
+    for (const line of txt.split(';')) {
+      const m = line.match(/v_([a-z]{2}\d{6})="([^"]*)"/);
+      if (!m) continue;
+      const f = m[2].split('~');
+      if (f.length < 48) continue;
+      const t = f[30] || '';
+      map[m[1]] = {
+        price: +f[3], prevClose: +f[4], chg: +f[31], chgPct: +f[32],
+        high: +f[33], low: +f[34], turnover: +f[38], pe: +f[39], pb: +f[46],
+        time: t, amount: +f[37]
+      };
+      if (t.length === 14 && (!qtime || t > qtime)) qtime = t;
+    }
   }
   return { map, qtime };
 }
@@ -675,12 +709,85 @@ function renderDaily() {
     : `<div class="empty" style="padding:20px">无排雷标的</div>`;
 }
 
+/* ===================== 全市场（可搜索） ===================== */
+function marketRows() {
+  if (!S.daily || !S.daily.universe) return [];
+  return S.daily.universe.map(s => {
+    const q = S.quotes[s.code];
+    const price = (q && q.price > 0) ? q.price : s.price;
+    const divLive = (s.divPerShare && price) ? s.divPerShare / price * 100 : s.divTTM;
+    const [tier, reason] = tierOf(s, divLive);
+    return Object.assign({}, s, {
+      price, divLive, q, tier, reason,
+      delta: (divLive != null && s.divTTM != null) ? divLive - s.divTTM : null
+    });
+  });
+}
+
+function renderMarket() {
+  if (!S.daily || !S.daily.universe) return;
+  const d = S.daily;
+  document.getElementById('tabMarketNb').textContent = d.universe.length;
+  document.getElementById('tabPoolNb').textContent = S.base ? S.base.count : '';
+  document.getElementById('tabDailyNb').textContent = d.top.length;
+
+  let rows = marketRows();
+
+  // 分档 chips
+  const cnt = k => rows.filter(r => r.tier === k).length;
+  const chips = [{ k: '全部', n: rows.length }].concat(
+    TIERS.map(t => ({ k: t.key, n: cnt(t.key) })).filter(i => i.n > 0));
+  const chipBox = document.getElementById('mchips');
+  chipBox.innerHTML = chips.map(i =>
+    `<div class="chip ${S.mFilter === i.k ? 'on' : ''}" data-k="${i.k}">${i.k} <b class="num">${i.n}</b></div>`
+  ).join('');
+  chipBox.querySelectorAll('.chip').forEach(el => {
+    el.addEventListener('click', () => { S.mFilter = el.dataset.k; renderMarket(); });
+  });
+
+  if (S.mFilter === '淘汰') rows = rows.filter(r => r.tier === '淘汰' || r.tier === '不稳定');
+  else if (S.mFilter !== '全部') rows = rows.filter(r => r.tier === S.mFilter);
+
+  if (S.mq) {
+    const k = S.mq.trim().toLowerCase();
+    rows = rows.filter(r => r.name.toLowerCase().includes(k) || r.code.includes(k) ||
+      (r.industry || '').toLowerCase().includes(k));
+  }
+
+  const sorters = {
+    div: (a, b) => (b.divLive || 0) - (a.divLive || 0),
+    divAsc: (a, b) => (a.divLive || 0) - (b.divLive || 0),
+    np: (a, b) => (b.npChange ?? -999) - (a.npChange ?? -999),
+    payout: (a, b) => (a.payoutLast ?? 9999) - (b.payoutLast ?? 9999)
+  };
+  rows.sort(sorters[S.mSort] || sorters.div);
+
+  const box = document.getElementById('marketList');
+  box.innerHTML = rows.length
+    ? rows.map(r => cardHTML(r, d.date)).join('')
+    : `<div class="empty">没有符合条件的标的<br><span style="font-size:12px">试试清空搜索或切换筛选</span></div>`;
+  document.getElementById('mcount').textContent = `共 ${rows.length} 只`;
+
+  box.querySelectorAll('.card').forEach(el => {
+    el.addEventListener('click', ev => {
+      if (ev.target.closest('.detail')) return;
+      const code = el.dataset.code;
+      if (S.open.has('m_' + code)) S.open.delete('m_' + code); else S.open.add('m_' + code);
+      el.classList.toggle('open');
+    });
+    if (S.open.has('m_' + el.dataset.code)) el.classList.add('open');
+  });
+}
+
 function switchView(v) {
   S.view = v;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.v === v));
   document.getElementById('viewDaily').style.display = v === 'daily' ? '' : 'none';
+  document.getElementById('viewMarket').style.display = v === 'market' ? '' : 'none';
   document.getElementById('viewPool').style.display = v === 'pool' ? '' : 'none';
-  if (v === 'daily') renderDaily(); else render();
+  if (v === 'daily') renderDaily();
+  else if (v === 'market') renderMarket();
+  else render();
 }
 
 /* ===================== 主流程 ===================== */
@@ -697,7 +804,9 @@ async function refresh(manual) {
   btn.classList.add('spin');
   try {
     const codes = S.base.stocks.map(s => s.code);
-    if (S.daily && S.daily.top) {
+    if (S.daily && S.daily.universe) {
+      S.daily.universe.forEach(s => { if (!codes.includes(s.code)) codes.push(s.code); });
+    } else if (S.daily && S.daily.top) {
       S.daily.top.forEach(s => { if (!codes.includes(s.code)) codes.push(s.code); });
     }
     const { map, qtime } = await fetchQuotes(codes);
@@ -716,6 +825,7 @@ async function refresh(manual) {
     setStatus();
     render();
     renderDaily();
+    renderMarket();
   }
 }
 
@@ -754,6 +864,7 @@ async function boot() {
 
   render();
   renderDaily();
+  renderMarket();
   await refresh();
 
   // 定时刷新：页面可见且处于交易时段时才拉
@@ -774,10 +885,16 @@ document.querySelectorAll('.tab').forEach(t => {
 });
 document.getElementById('btnRefresh').addEventListener('click', () => refresh(true));
 document.getElementById('sort').addEventListener('change', e => { S.sort = e.target.value; render(); });
+document.getElementById('msort').addEventListener('change', e => { S.mSort = e.target.value; renderMarket(); });
 let qt = null;
 document.getElementById('q').addEventListener('input', e => {
   clearTimeout(qt);
   qt = setTimeout(() => { S.q = e.target.value; render(); }, 180);
+});
+let mqt = null;
+document.getElementById('mq').addEventListener('input', e => {
+  clearTimeout(mqt);
+  mqt = setTimeout(() => { S.mq = e.target.value; renderMarket(); }, 180);
 });
 
 boot();
