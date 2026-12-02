@@ -74,6 +74,44 @@ body{
 .dot.err{background:var(--up);box-shadow:0 0 0 3px rgba(207,63,47,.14)}
 .status .sep{color:#d4d1c9}
 
+/* ---------- 页签 ---------- */
+.tabs{display:flex;gap:4px;margin-top:11px;background:#eceae3;border-radius:11px;padding:3px}
+.tab{
+  flex:1;text-align:center;padding:7px 4px;border-radius:9px;font-size:12.5px;font-weight:600;
+  color:var(--sub);cursor:pointer;transition:background .15s ease,color .15s ease;white-space:nowrap;
+}
+.tab.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(20,32,28,.09)}
+.tab .nb{font-size:10.5px;font-weight:500;opacity:.7;margin-left:3px}
+
+/* ---------- 每日精选 ---------- */
+.daily-intro{padding:12px 16px 0}
+.daily-banner{
+  background:linear-gradient(135deg,#0f2620,#1c4337);color:#fff;border-radius:14px;padding:13px 15px;
+  box-shadow:var(--shadow);
+}
+.daily-banner .t{font-size:13px;font-weight:700;letter-spacing:.3px}
+.daily-banner .m{font-size:11px;opacity:.78;margin-top:4px;line-height:1.5}
+.daily-banner .m b{color:#e8c884;font-weight:700}
+.sec-title{
+  display:flex;align-items:center;gap:7px;padding:16px 16px 0;font-size:13px;font-weight:700;color:var(--ink);
+}
+.sec-title .rule{flex:1;height:1px;background:var(--line)}
+.sec-title .tag{font-size:10.5px;font-weight:500;color:var(--faint)}
+.mine-list{padding:8px 16px 0;display:flex;flex-direction:column;gap:7px}
+.mine{
+  background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 11px;
+  display:flex;align-items:center;gap:10px;box-shadow:var(--shadow);
+}
+.mine .rank{
+  flex:none;width:20px;height:20px;border-radius:6px;background:#f0eee7;color:var(--sub);
+  font-size:11px;font-weight:700;display:grid;place-items:center;
+}
+.mine .info{flex:1;min-width:0}
+.mine .nm{font-size:12.5px;font-weight:600;color:var(--ink)}
+.mine .nm .cc{font-size:10.5px;color:var(--faint);font-weight:400;margin-left:5px}
+.mine .rs{font-size:11px;color:#b04a3a;margin-top:2px;line-height:1.35;word-break:break-word}
+.mine .dy{font-size:12.5px;font-weight:700;color:var(--gold);flex:none}
+
 /* ---------- 概览 ---------- */
 .hero{padding:14px 16px 0}
 .hero-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -226,8 +264,30 @@ body{
     <span class="dot" id="dot"></span>
     <span id="statusText">正在获取实时行情…</span>
   </div>
+  <div class="tabs">
+    <div class="tab on" data-v="daily">每日精选<span class="nb" id="tabDailyNb"></span></div>
+    <div class="tab" data-v="pool">我的池<span class="nb" id="tabPoolNb"></span></div>
+  </div>
 </header>
 
+<!-- ===== 每日精选视图 ===== -->
+<div id="viewDaily">
+  <div class="daily-intro">
+    <div class="daily-banner">
+      <div class="t">排雷后 Top5 · 每日精选</div>
+      <div class="m" id="dailyMeta">正在加载…</div>
+    </div>
+  </div>
+  <div class="sec-title"><span>入选前5</span><span class="tag" id="dailyDate"></span><div class="rule"></div></div>
+  <main class="list" id="dailyList">
+    <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+  </main>
+  <div class="sec-title"><span>被排雷</span><span class="tag" id="mineCount"></span><div class="rule"></div></div>
+  <div class="mine-list" id="mineList"></div>
+</div>
+
+<!-- ===== 我的池视图 ===== -->
+<div id="viewPool" style="display:none">
 <section class="hero">
   <div class="hero-grid" id="stats"></div>
 </section>
@@ -256,6 +316,7 @@ body{
 <main class="list" id="list">
   <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
 </main>
+</div><!-- /viewPool -->
 
 <div class="foot">
   <b>方法：股息率 ≥4% + 净利润未下滑 + 支付率合理</b>
@@ -265,6 +326,7 @@ body{
 </div>
 
 <script src="data.js"></script>
+<script src="daily.js"></script>
 <script>
 /* ===================== 常量与状态 ===================== */
 const TIERS = [
@@ -277,9 +339,11 @@ const TIERS = [
 const TIER_CLS = Object.fromEntries(TIERS.map(t => [t.key, t.b]));
 
 const S = {
-  base: null,          // data.json
+  base: null,          // data.json（我的池）
+  daily: null,         // daily.json（每日精选）
   quotes: {},          // 实时行情
   quoteTime: null,     // 行情时间戳（来自接口）
+  view: 'daily',       // 当前视图：daily | pool
   filter: '全部',
   sort: 'div',
   q: '',
@@ -445,7 +509,7 @@ function barChart(series) {
   return `<div class="bars">${bars}</div><div class="barlabels">${labels}</div>`;
 }
 
-function cardHTML(r) {
+function cardHTML(r, baseDate) {
   const q = r.q;
   const chgPct = q ? q.chgPct : null;
   const deltaTxt = (r.delta != null && Math.abs(r.delta) >= 0.02)
@@ -470,7 +534,7 @@ function cardHTML(r) {
       ${(r.flags && r.flags.length) ? `<div class="dstack"><span class="k">风险标记（${r.flags.length}）</span>` +
         r.flags.map(f => `<div class="v" style="padding-left:9px;position:relative"><span style="position:absolute;left:0;color:var(--faint)">·</span>${f}</div>`).join('') + `</div>` : ''}
       ${r.note ? `<div class="dnote">${r.note}</div>` : ''}
-      <div class="dmore">数据：腾讯自选股公开行情 · 财务基准日 ${S.base.updatedAt}</div>
+      <div class="dmore">数据：腾讯自选股公开行情 · 财务基准日 ${baseDate || (S.base && S.base.updatedAt) || '—'}</div>
     </div>`;
 
   return `
@@ -548,6 +612,77 @@ function render() {
   });
 }
 
+/* ===================== 每日精选 ===================== */
+function dailyRows() {
+  if (!S.daily) return [];
+  return S.daily.top.map(s => {
+    const q = S.quotes[s.code];
+    const price = (q && q.price > 0) ? q.price : s.price;
+    const divLive = (s.divPerShare && price) ? s.divPerShare / price * 100 : s.divTTM;
+    const [tier, reason] = tierOf(s, divLive);
+    return Object.assign({}, s, {
+      price, divLive, q, tier, reason,
+      delta: (divLive != null && s.divTTM != null) ? divLive - s.divTTM : null
+    });
+  });
+}
+
+function renderDaily() {
+  if (!S.daily) return;
+  const d = S.daily;
+  document.getElementById('tabDailyNb').textContent = d.top.length;
+  document.getElementById('tabPoolNb').textContent = S.base ? S.base.count : '';
+
+  document.getElementById('dailyMeta').innerHTML =
+    `扫描 <b>${d.scanCount}</b> 只股息率≥${d.divMin}%　·　全库 <b>${d.universeCount}</b> 只　·　` +
+    `排雷后取前 <b>${d.topN}</b>　·　${d.date}`;
+  document.getElementById('dailyDate').textContent = d.date;
+
+  const rows = dailyRows();
+  const box = document.getElementById('dailyList');
+  box.innerHTML = rows.length
+    ? rows.map((r, i) => {
+        const card = cardHTML(Object.assign({ rank: i + 1 }, r), d.date);
+        // 在卡片名号前插入排名序号
+        return card.replace('class="cname" style="min-width:0">',
+          `class="cname" style="min-width:0"><span style="display:inline-grid;place-items:center;width:17px;height:17px;border-radius:5px;background:var(--gold-soft);color:var(--gold);font-size:10.5px;font-weight:700;margin-right:6px;flex:none">${i + 1}</span>`);
+      }).join('')
+    : `<div class="empty">今日无通过排雷的标的</div>`;
+
+  box.querySelectorAll('.card').forEach(el => {
+    el.addEventListener('click', ev => {
+      if (ev.target.closest('.detail')) return;
+      const code = el.dataset.code;
+      if (S.open.has('d_' + code)) S.open.delete('d_' + code); else S.open.add('d_' + code);
+      el.classList.toggle('open');
+    });
+    const code = el.dataset.code;
+    if (S.open.has('d_' + code)) el.classList.add('open');
+  });
+
+  const mine = d.rejected || [];
+  document.getElementById('mineCount').textContent = `${mine.length} 只`;
+  document.getElementById('mineList').innerHTML = mine.length
+    ? mine.map((r, i) => `
+      <div class="mine">
+        <div class="rank">${i + 1}</div>
+        <div class="info">
+          <div class="nm">${r.name}<span class="cc">${r.code.slice(2)}</span></div>
+          <div class="rs">${r.reason}</div>
+        </div>
+        <div class="dy num">${f2(r.divTTM)}%</div>
+      </div>`).join('')
+    : `<div class="empty" style="padding:20px">无排雷标的</div>`;
+}
+
+function switchView(v) {
+  S.view = v;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.v === v));
+  document.getElementById('viewDaily').style.display = v === 'daily' ? '' : 'none';
+  document.getElementById('viewPool').style.display = v === 'pool' ? '' : 'none';
+  if (v === 'daily') renderDaily(); else render();
+}
+
 /* ===================== 主流程 ===================== */
 // manifest 只在 http(s) 下注册，file:// 打开时跳过（否则控制台报错）
 if (location.protocol === 'http:' || location.protocol === 'https:') {
@@ -562,6 +697,9 @@ async function refresh(manual) {
   btn.classList.add('spin');
   try {
     const codes = S.base.stocks.map(s => s.code);
+    if (S.daily && S.daily.top) {
+      S.daily.top.forEach(s => { if (!codes.includes(s.code)) codes.push(s.code); });
+    }
     const { map, qtime } = await fetchQuotes(codes);
     const n = Object.keys(map).length;
     if (!n) throw new Error('行情为空');
@@ -577,6 +715,7 @@ async function refresh(manual) {
     btn.classList.remove('spin');
     setStatus();
     render();
+    renderDaily();
   }
 }
 
@@ -602,7 +741,19 @@ async function boot() {
     return;
   }
   S.base = data;
+
+  // 每日精选数据（可选，缺失时不影响我的池）
+  const dd = window.__DAILY__;
+  if (dd) S.daily = dd;
+  else {
+    try {
+      const r = await fetch('daily.json?_=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) S.daily = await r.json();
+    } catch (e) { /* 无每日数据，静默降级 */ }
+  }
+
   render();
+  renderDaily();
   await refresh();
 
   // 定时刷新：页面可见且处于交易时段时才拉
@@ -618,6 +769,9 @@ async function boot() {
   });
 }
 
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => switchView(t.dataset.v));
+});
 document.getElementById('btnRefresh').addEventListener('click', () => refresh(true));
 document.getElementById('sort').addEventListener('change', e => { S.sort = e.target.value; render(); });
 let qt = null;
