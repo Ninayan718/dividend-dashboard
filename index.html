@@ -268,6 +268,7 @@ body{
     <div class="tab on" data-v="daily">每日精选<span class="nb" id="tabDailyNb"></span></div>
     <div class="tab" data-v="market">全市场<span class="nb" id="tabMarketNb"></span></div>
     <div class="tab" data-v="pool">我的池<span class="nb" id="tabPoolNb"></span></div>
+    <div class="tab" data-v="valuation">估值<span class="nb" id="tabValNb"></span></div>
   </div>
 </header>
 
@@ -341,6 +342,25 @@ body{
 </main>
 </div><!-- /viewPool -->
 
+<!-- ===== 估值视图 ===== -->
+<div id="viewVal" style="display:none">
+  <div class="daily-intro">
+    <div class="daily-banner">
+      <div class="t">股息率估算法 + 净利润估算法</div>
+      <div class="m" id="valMeta">正在加载…</div>
+    </div>
+  </div>
+  <div class="sec-title"><span>排雷后 · 估值结果</span><span class="tag" id="valDate"></span><div class="rule"></div></div>
+  <main class="list" id="valList">
+    <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+  </main>
+  <div class="foot" style="margin-top:14px">
+    底价是压力测试不是预测，不代表一定会跌到。<br>
+    股息法顶价用近5年口径；送转年份已从样本中排除。年度分红与TTM口径不同，有中期分红的公司请两个值对照看。<br>
+    历史数据按月度更新，现价实时刷新。不构成投资建议。
+  </div>
+</div>
+
 <div class="foot">
   <b>方法：股息率 ≥4% + 净利润未下滑 + 支付率合理</b>
   股息率 TTM = 最近四个季度已实施分红 ÷ 实时股价<br>
@@ -350,6 +370,7 @@ body{
 
 <script src="data.js"></script>
 <script src="daily.js"></script>
+<script src="valuation.js"></script>
 <script>
 /* ===================== 常量与状态 ===================== */
 const TIERS = [
@@ -364,6 +385,7 @@ const TIER_CLS = Object.fromEntries(TIERS.map(t => [t.key, t.b]));
 const S = {
   base: null,          // data.json（我的池）
   daily: null,         // daily.json（每日精选）
+  val: null,           // valuation.json（两法估值）
   quotes: {},          // 实时行情
   quoteTime: null,     // 行情时间戳（来自接口）
   view: 'daily',       // 当前视图：daily | market | pool
@@ -779,14 +801,97 @@ function renderMarket() {
   });
 }
 
+/* ===================== 估值页签 ===================== */
+function pct(x, digits) {
+  if (x == null || !isFinite(x)) return '—';
+  return (x * 100).toFixed(digits == null ? 1 : digits) + '%';
+}
+function valCardHTML(r) {
+  const q = S.quotes[r.code];
+  const price = (q && q.price > 0) ? q.price : r.price;
+  const d = r.dividend, p = r.profit;
+  const divLow = d ? d.low : null;
+  const divDrop = (divLow && price) ? (price - divLow) / price : null;
+  const npLow = (p && p.low) ? p.low : null;
+  const npDrop = (npLow && price) ? (price - npLow) / price : null;
+  const maxDrop = Math.max(divDrop || 0, npDrop || 0);
+  const top5 = d && d.top5 ? d.top5 : null;
+
+  const rows = [];
+  rows.push(`<div class="drow"><span class="k">股息法 · 底价</span><span class="v num">${divLow ? divLow.toFixed(2) : '—'} 元 <small style="color:var(--faint)">距现价 ${pct(divDrop)}</small></span></div>`);
+  rows.push(`<div class="drow"><span class="k">净利法 · 底价</span><span class="v num">${npLow ? npLow.toFixed(2) : '—'} 元 <small style="color:var(--faint)">距现价 ${pct(npDrop)}</small></span></div>`);
+  rows.push(`<div class="drow"><span class="k">两法取最大跌幅</span><span class="v num" style="color:var(--brand)">${pct(maxDrop)}</span></div>`);
+  rows.push(`<div class="drow"><span class="k">股息法 · 近5年顶价</span><span class="v num">${top5 ? top5.toFixed(2) : '—'} 元</span></div>`);
+  if (d) rows.push(`<div class="drow"><span class="k">当前每股分红</span><span class="v num">${d.cur.toFixed(3)} 元 <small style="color:var(--faint)">TTM ${d.ttm.toFixed(3)}</small></span></div>`);
+  if (d && d.gmax) rows.push(`<div class="drow"><span class="k">历史最高股息率</span><span class="v num">${(d.gmax.v * 100).toFixed(2)}% <small style="color:var(--faint)">${d.gmax.y} 年</small></span></div>`);
+  if (d) rows.push(`<div class="drow"><span class="k">样本 / 排除送转</span><span class="v num">${d.n} / ${d.exN}</span></div>`);
+  if (d && d.rows && d.rows.length) {
+    const last = d.rows.slice(-8).map(x =>
+      `<div class="v" style="display:flex;justify-content:space-between"><span>${x.y} 年${x.excluded ? '（送转排除）' : ''}</span><span class="num">${(x.g * 100).toFixed(2)}%</span></div>`
+    ).join('');
+    rows.push(`<div class="dstack"><span class="k">逐年最高股息率</span>${last}</div>`);
+  }
+  if (p && p.rows && p.rows.length) {
+    const last = p.rows.slice(-5).map(x =>
+      `<div class="v" style="display:flex;justify-content:space-between"><span>${x.y} 年 · 净利缩放 ${x.scale.toFixed(2)}×</span><span class="num">${x.g.toFixed(2)}</span></div>`
+    ).join('');
+    rows.push(`<div class="dstack"><span class="k">净利法逐年（后复权换算）</span>${last}</div>`);
+  }
+
+  return `
+  <article class="card ${S.open.has('v_' + r.code) ? 'open' : ''}" data-code="${r.code}">
+    <div class="chead">
+      <div class="cname" style="min-width:0">${r.name}<span class="ccode num">${r.code.slice(2)}</span>
+        <svg class="cv" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg>
+      </div>
+      <div class="cyield">
+        <div class="v num">${pct(maxDrop)}</div>
+        <div class="l">最大跌幅</div>
+      </div>
+    </div>
+    <div class="cmeta">
+      <span class="badge ${TIER_CLS[r.tier] || 'b3'}">${r.tier}</span>
+      <span class="v num" style="margin-left:auto;font-size:12px">现价 ${price.toFixed(2)}</span>
+    </div>
+    <div class="detail"><div class="dwrap">${rows.join('')}</div></div>
+  </article>`;
+}
+
+function renderVal() {
+  const V = S.val;
+  const box = document.getElementById('valList');
+  if (!V || !V.results || !V.results.length) {
+    box.innerHTML = `<div class="empty">估值数据未加载<br><span style="font-size:12px">请运行 <code>node scripts/valuation.js</code> 生成</span></div>`;
+    return;
+  }
+  document.getElementById('tabValNb').textContent = V.results.length;
+  document.getElementById('valMeta').innerHTML =
+    `排雷后取前 <b>${V.results.length}</b> 只　·　估值基准 ${V.date}　·　现价实时`;
+  document.getElementById('valDate').textContent = V.date;
+
+  const sorted = V.results.slice().sort((a, b) => b.maxDrop - a.maxDrop);
+  box.innerHTML = sorted.map(valCardHTML).join('');
+  box.querySelectorAll('.card').forEach(el => {
+    el.addEventListener('click', ev => {
+      if (ev.target.closest('.detail')) return;
+      const code = el.dataset.code;
+      if (S.open.has('v_' + code)) S.open.delete('v_' + code); else S.open.add('v_' + code);
+      el.classList.toggle('open');
+    });
+    if (S.open.has('v_' + el.dataset.code)) el.classList.add('open');
+  });
+}
+
 function switchView(v) {
   S.view = v;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.v === v));
   document.getElementById('viewDaily').style.display = v === 'daily' ? '' : 'none';
   document.getElementById('viewMarket').style.display = v === 'market' ? '' : 'none';
   document.getElementById('viewPool').style.display = v === 'pool' ? '' : 'none';
+  document.getElementById('viewVal').style.display = v === 'valuation' ? '' : 'none';
   if (v === 'daily') renderDaily();
   else if (v === 'market') renderMarket();
+  else if (v === 'valuation') renderVal();
   else render();
 }
 
@@ -809,6 +914,9 @@ async function refresh(manual) {
     } else if (S.daily && S.daily.top) {
       S.daily.top.forEach(s => { if (!codes.includes(s.code)) codes.push(s.code); });
     }
+    if (S.val && S.val.results) {
+      S.val.results.forEach(s => { if (!codes.includes(s.code)) codes.push(s.code); });
+    }
     const { map, qtime } = await fetchQuotes(codes);
     const n = Object.keys(map).length;
     if (!n) throw new Error('行情为空');
@@ -826,6 +934,7 @@ async function refresh(manual) {
     render();
     renderDaily();
     renderMarket();
+    renderVal();
   }
 }
 
@@ -862,9 +971,20 @@ async function boot() {
     } catch (e) { /* 无每日数据，静默降级 */ }
   }
 
+  // 估值数据（可选）
+  const V = window.VALUATION;
+  if (V) S.val = V;
+  else {
+    try {
+      const r = await fetch('valuation.json?_=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) S.val = await r.json();
+    } catch (e) { /* 无估值数据，静默降级 */ }
+  }
+
   render();
   renderDaily();
   renderMarket();
+  renderVal();
   await refresh();
 
   // 定时刷新：页面可见且处于交易时段时才拉
