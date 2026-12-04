@@ -233,6 +233,29 @@ body{
 .dnote{font-size:12px;color:var(--sub);background:var(--gold-soft);border-radius:8px;padding:7px 9px;margin-top:8px;line-height:1.45}
 .dmore{font-size:11px;color:var(--faint);text-align:center;padding:6px 0 0}
 
+/* 行业分析 */
+.ind-conc{margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#fdf4e8;border:1px solid #f0e0c6}
+.ind-conc .ic-t{font-size:12px;font-weight:600;color:#8a6215;margin-bottom:6px}
+.ind-conc .ic-m{font-size:12px;color:#8a6215;line-height:1.55}
+.ind-card .ic-head{display:flex;align-items:baseline;gap:8px;padding:12px 13px 0}
+.ind-card .ic-name{font-size:15px;font-weight:600;color:var(--ink)}
+.ind-card .ic-n{font-size:11px;color:var(--faint)}
+.ind-card .ic-stats{display:flex;gap:0;margin:9px 13px;border-top:1px dashed var(--line);padding-top:9px}
+.ind-card .ic-stats>div{flex:1;min-width:0}
+.ind-card .ic-stats .k{font-size:10px;color:var(--faint)}
+.ind-card .ic-stats .v{font-size:14px;font-weight:600;margin-top:2px}
+.ind-card .ic-stats .v small{font-size:10px;font-weight:400;color:var(--faint)}
+.ind-share{height:5px;border-radius:3px;background:var(--line);margin:0 13px 8px;overflow:hidden}
+.ind-share i{display:block;height:100%;background:var(--gold);border-radius:3px}
+.ind-members{padding:0 13px 12px;display:flex;flex-wrap:wrap;gap:6px}
+.ind-mem{
+  display:inline-flex;align-items:center;gap:5px;font-size:11.5px;
+  padding:4px 8px;border-radius:7px;background:#f5f7f4;border:1px solid var(--line);
+  color:var(--ink);text-decoration:none;
+}
+.ind-mem:hover{background:#eaf0ea;border-color:#bcd2c5}
+.ind-mem .m-drop{font-size:10.5px;color:var(--gold)}
+
 /* 个股详情链接 */
 .slinks{display:inline-flex;gap:5px;margin-left:6px;vertical-align:middle}
 .slinks a{
@@ -294,6 +317,7 @@ body{
   .dstack{padding:5px 0}
   .dstack .v{font-size:11.5px;line-height:1.45}
   .daily-intro,.sec-title,.banner{max-width:1180px;margin-left:0;margin-right:0}
+  .ind-conc{max-width:1180px;margin-left:0;margin-right:0}
   .mine-list{max-width:1180px}
   .foot{max-width:1180px;margin:0 auto;text-align:left;padding:24px 4px}
   .skel{height:180px}
@@ -323,6 +347,7 @@ body{
     <div class="tab" data-v="market">全市场<span class="nb" id="tabMarketNb"></span></div>
     <div class="tab" data-v="pool">我的池<span class="nb" id="tabPoolNb"></span></div>
     <div class="tab" data-v="valuation">估值<span class="nb" id="tabValNb"></span></div>
+    <div class="tab" data-v="industry">行业<span class="nb" id="tabIndNb"></span></div>
   </div>
 </header>
 
@@ -412,6 +437,26 @@ body{
     底价是压力测试不是预测，不代表一定会跌到。<br>
     股息法顶价用近5年口径；送转年份已从样本中排除。年度分红与TTM口径不同，有中期分红的公司请两个值对照看。<br>
     历史数据按月度更新，现价实时刷新。不构成投资建议。
+  </div>
+</div>
+
+<!-- ===== 行业分析视图 ===== -->
+<div id="viewInd" style="display:none">
+  <div class="daily-intro">
+    <div class="daily-banner">
+      <div class="t">行业分析</div>
+      <div class="m" id="indMeta">正在加载…</div>
+    </div>
+  </div>
+  <div id="indConcentration"></div>
+  <div class="sec-title"><span>行业分布</span><span class="tag" id="indDate"></span><div class="rule"></div></div>
+  <main class="list" id="indList">
+    <div class="skel"></div><div class="skel"></div>
+  </main>
+  <div class="foot" style="margin-top:14px">
+    行业统计基于估值页的排雷后标的，股息率/跌幅为行业内均值。<br>
+    集中度过高意味单一行业风险大；周期行业的高股息可能对应景气高点。<br>
+    本页为公开数据的机械统计，不构成投资建议。
   </div>
 </div>
 
@@ -950,6 +995,74 @@ function renderVal() {
   });
 }
 
+/* ===================== 行业分析 ===================== */
+const CYCLIC_INDS = ['钢铁','煤炭','有色','化工','水泥','航运','石油','证券','房地产','建材','航运港口','贵金属','工业金属','化学制品','化学原料','煤炭开采','汽车整车'];
+function renderInd() {
+  const V = S.val;
+  const box = document.getElementById('indList');
+  const conc = document.getElementById('indConcentration');
+  if (!V || !V.results || !V.results.length) {
+    box.innerHTML = `<div class="empty">行业数据未加载<br><span style="font-size:12px">请先运行 <code>node scripts/valuation.js</code></span></div>`;
+    conc.innerHTML = '';
+    return;
+  }
+  const total = V.results.length;
+  document.getElementById('indMeta').innerHTML = `共 <b>${total}</b> 只　·　覆盖 <b id="indCount">—</b> 个行业　·　估值基准 ${V.date}`;
+  document.getElementById('indDate').textContent = V.date;
+
+  // 按行业聚合
+  const groups = {};
+  for (const r of V.results) {
+    const ind = r.industry && r.industry !== '—' ? r.industry : '其他';
+    if (!groups[ind]) groups[ind] = { ind, members: [], divSum: 0, divN: 0, dropSum: 0, dropN: 0 };
+    const g = groups[ind];
+    g.members.push(r);
+    if (r.divTTM > 0) { g.divSum += r.divTTM; g.divN++; }
+    if (r.maxDrop != null) { g.dropSum += r.maxDrop; g.dropN++; }
+  }
+  const list = Object.values(groups).sort((a, b) => b.members.length - a.members.length || a.ind.localeCompare(b.ind));
+  document.getElementById('indCount').textContent = list.length;
+  document.getElementById('tabIndNb').textContent = list.length;
+
+  // 集中度提示
+  const top = list[0];
+  const topPct = top.members.length / total;
+  const cycGroups = list.filter(g => CYCLIC_INDS.some(x => g.ind.includes(x)));
+  const cycN = cycGroups.reduce((n, g) => n + g.members.length, 0);
+  let tips = [];
+  if (topPct >= 0.3) tips.push(`<b>${top.ind}</b> 占 ${(topPct*100).toFixed(0)}%，单一行业集中度偏高，注意分散。`);
+  else tips.push(`最大行业 <b>${top.ind}</b> 占 ${(topPct*100).toFixed(0)}%，行业分布较分散。`);
+  if (cycN > 0) tips.push(`<b>${cycN} 只</b>属强周期行业（${cycGroups.map(g=>g.ind).join('、')}），高股息可能对应景气高点。`);
+  conc.innerHTML = `<div class="ic-t">集中度与周期提示</div><div class="ic-m">${tips.join('<br>')}</div>`;
+
+  // 行业卡片
+  box.innerHTML = list.map(g => {
+    const avgDiv = g.divN ? g.divSum / g.divN : null;
+    const avgDrop = g.dropN ? g.dropSum / g.dropN : null;
+    const share = g.members.length / total * 100;
+    const isCyc = CYCLIC_INDS.some(x => g.ind.includes(x));
+    const members = g.members.slice().sort((a, b) => b.maxDrop - a.maxDrop).map(r => {
+      const q = S.quotes[r.code];
+      const price = (q && q.price > 0) ? q.price : r.price;
+      const d = r.dividend && r.dividend.low ? (price - r.dividend.low) / price : null;
+      return `<a class="ind-mem" href="https://xueqiu.com/S/${r.code.startsWith('sh')?'SH':'SZ'}${r.code.slice(2)}" target="_blank" rel="noopener noreferrer" title="打开雪球个股页">${r.name}<span class="m-drop num">${d != null ? (d*100).toFixed(0)+'%' : ''}</span></a>`;
+    }).join('');
+    return `<article class="card ind-card">
+      <div class="ic-head">
+        <span class="ic-name">${g.ind}</span>
+        <span class="ic-n">${g.members.length} 只 · 占 ${share.toFixed(0)}%</span>
+        ${isCyc ? '<span class="badge b4">强周期</span>' : ''}
+      </div>
+      <div class="ind-share"><i style="width:${share}%"></i></div>
+      <div class="ic-stats">
+        <div><div class="k">平均股息率TTM</div><div class="v num">${avgDiv != null ? avgDiv.toFixed(1)+'<small>%</small>' : '—'}</div></div>
+        <div><div class="k">平均最大跌幅</div><div class="v num">${avgDrop != null ? (avgDrop*100).toFixed(0)+'<small>%</small>' : '—'}</div></div>
+      </div>
+      <div class="ind-members">${members}</div>
+    </article>`;
+  }).join('');
+}
+
 function switchView(v) {
   S.view = v;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.v === v));
@@ -957,9 +1070,11 @@ function switchView(v) {
   document.getElementById('viewMarket').style.display = v === 'market' ? '' : 'none';
   document.getElementById('viewPool').style.display = v === 'pool' ? '' : 'none';
   document.getElementById('viewVal').style.display = v === 'valuation' ? '' : 'none';
+  document.getElementById('viewInd').style.display = v === 'industry' ? '' : 'none';
   if (v === 'daily') renderDaily();
   else if (v === 'market') renderMarket();
   else if (v === 'valuation') renderVal();
+  else if (v === 'industry') renderInd();
   else render();
 }
 
@@ -1003,6 +1118,7 @@ async function refresh(manual) {
     renderDaily();
     renderMarket();
     renderVal();
+    renderInd();
   }
 }
 
@@ -1053,6 +1169,7 @@ async function boot() {
   renderDaily();
   renderMarket();
   renderVal();
+  renderInd();
   await refresh();
 
   // 定时刷新：页面可见且处于交易时段时才拉
