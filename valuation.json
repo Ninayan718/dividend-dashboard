@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-03",
+  "date": "2026-12-04",
   "source": "westock-data 腾讯接口",
   "rules": [
     "股息法：底价=当前每股分红÷历史最高股息率，顶价用近5年最低股息率",
@@ -13,7 +13,7 @@
     {
       "code": "sh600380",
       "name": "健康元",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "稳定非优质",
       "price": 9.88,
       "divTTM": 14.98,
@@ -320,7 +320,7 @@
     {
       "code": "sz000513",
       "name": "丽珠集团",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "稳定非优质",
       "price": 29.48,
       "divTTM": 12.51,
@@ -647,7 +647,7 @@
     {
       "code": "sh600398",
       "name": "海澜之家",
-      "industry": "—",
+      "industry": "纺织服饰",
       "tier": "稳定非优质",
       "price": 6.64,
       "divTTM": 10.24,
@@ -974,7 +974,7 @@
     {
       "code": "sh600351",
       "name": "亚宝药业",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "优质",
       "price": 6.13,
       "divTTM": 8.97,
@@ -1301,7 +1301,7 @@
     {
       "code": "sz002233",
       "name": "塔牌集团",
-      "industry": "水泥",
+      "industry": "建筑材料",
       "tier": "稳定非优质",
       "price": 7.57,
       "divTTM": 8.04,
@@ -1609,7 +1609,7 @@
     {
       "code": "sh601838",
       "name": "成都银行",
-      "industry": "—",
+      "industry": "银行",
       "tier": "优质",
       "price": 20.96,
       "divTTM": 6.73,
@@ -1815,7 +1815,7 @@
     {
       "code": "sz000848",
       "name": "承德露露",
-      "industry": "—",
+      "industry": "食品饮料",
       "tier": "稳定非优质",
       "price": 7.54,
       "divTTM": 6.65,
@@ -2140,7 +2140,7 @@
     {
       "code": "sz002818",
       "name": "富森美",
-      "industry": "家居卖场",
+      "industry": "商贸零售",
       "tier": "稳定非优质",
       "price": 10.99,
       "divTTM": 6.46,
@@ -2365,7 +2365,7 @@
     {
       "code": "sh600694",
       "name": "大商股份",
-      "industry": "零售",
+      "industry": "商贸零售",
       "tier": "稳定非优质",
       "price": 14.07,
       "divTTM": 6.46,
@@ -2660,7 +2660,7 @@
     {
       "code": "sh600066",
       "name": "宇通客车",
-      "industry": "—",
+      "industry": "汽车",
       "tier": "稳定非优质",
       "price": 31.05,
       "divTTM": 6.44,
@@ -2986,7 +2986,7 @@
     {
       "code": "sh603558",
       "name": "健盛集团",
-      "industry": "—",
+      "industry": "纺织服饰",
       "tier": "优质",
       "price": 10.58,
       "divTTM": 6.23,
@@ -3212,7 +3212,7 @@
     {
       "code": "sh600015",
       "name": "华夏银行",
-      "industry": "—",
+      "industry": "银行",
       "tier": "稳定非优质",
       "price": 6.75,
       "divTTM": 6.22,
@@ -3557,7 +3557,7 @@
     {
       "code": "sz002582",
       "name": "好想你",
-      "industry": "—",
+      "industry": "食品饮料",
       "tier": "优质",
       "price": 9.63,
       "divTTM": 6.14,
@@ -3795,7 +3795,7 @@
     {
       "code": "sh601083",
       "name": "锦江航运",
-      "industry": "—",
+      "industry": "交通运输",
       "tier": "优质",
       "price": 13.9,
       "divTTM": 6.08,
@@ -3915,7 +3915,7 @@
     {
       "code": "sz002884",
       "name": "凌霄泵业",
-      "industry": "泵业",
+      "industry": "机械设备",
       "tier": "优质",
       "price": 16.56,
       "divTTM": 6.04,
@@ -4130,7 +4130,7 @@
     {
       "code": "sh600750",
       "name": "华润江中",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "稳定非优质",
       "price": 22.93,
       "divTTM": 6.02,
@@ -4475,7 +4475,7 @@
     {
       "code": "sh601339",
       "name": "百隆东方",
-      "industry": "—",
+      "industry": "纺织服饰",
       "tier": "稳定非优质",
       "price": 7.15,
       "divTTM": 6.01,
@@ -4740,7 +4740,7 @@
     {
       "code": "sh601668",
       "name": "中国建筑",
-      "industry": "建筑",
+      "industry": "建筑装饰",
       "tier": "稳定非优质",
       "price": 4.59,
       "divTTM": 5.92,
@@ -5035,7 +5035,7 @@
     {
       "code": "sh601528",
       "name": "瑞丰银行",
-      "industry": "—",
+      "industry": "银行",
       "tier": "优质",
       "price": 5.34,
       "divTTM": 5.81,
@@ -5193,7 +5193,7 @@
     {
       "code": "sz000951",
       "name": "中国重汽",
-      "industry": "—",
+      "industry": "汽车",
       "tier": "优质",
       "price": 18.17,
       "divTTM": 5.8,
@@ -5498,7 +5498,7 @@
     {
       "code": "sh600998",
       "name": "九州通",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "稳定非优质",
       "price": 5.12,
       "divTTM": 5.79,
@@ -5743,7 +5743,7 @@
     {
       "code": "sh600566",
       "name": "济川药业",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "稳定非优质",
       "price": 29.99,
       "divTTM": 5.78,
@@ -6058,7 +6058,7 @@
     {
       "code": "sh600582",
       "name": "天地科技",
-      "industry": "—",
+      "industry": "机械设备",
       "tier": "稳定非优质",
       "price": 5.34,
       "divTTM": 5.62,
@@ -6383,7 +6383,7 @@
     {
       "code": "sh600479",
       "name": "千金药业",
-      "industry": "—",
+      "industry": "医药生物",
       "tier": "优质",
       "price": 10.02,
       "divTTM": 5.59,
@@ -6709,7 +6709,7 @@
     {
       "code": "sh601928",
       "name": "凤凰传媒",
-      "industry": "—",
+      "industry": "传媒",
       "tier": "优质",
       "price": 9.03,
       "divTTM": 5.54,
@@ -6984,7 +6984,7 @@
     {
       "code": "sh605098",
       "name": "行动教育",
-      "industry": "—",
+      "industry": "社会服务",
       "tier": "稳定非优质",
       "price": 54.07,
       "divTTM": 5.53,
@@ -7142,7 +7142,7 @@
     {
       "code": "sz002293",
       "name": "罗莱生活",
-      "industry": "家纺",
+      "industry": "纺织服饰",
       "tier": "稳定非优质",
       "price": 12.64,
       "divTTM": 5.52,
@@ -7722,7 +7722,7 @@
     {
       "code": "sh603408",
       "name": "建霖家居",
-      "industry": "—",
+      "industry": "轻工制造",
       "tier": "稳定非优质",
       "price": 11.7,
       "divTTM": 5.47,
